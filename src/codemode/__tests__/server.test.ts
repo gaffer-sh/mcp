@@ -1,6 +1,8 @@
 import type { CodeRunner } from '../server.js'
 import { describe, expect, it, vi } from 'vitest'
 import { GafferApiClient } from '../../api-client.js'
+import { registerAllTools } from '../register-tools.js'
+import { FunctionRegistry } from '../registry.js'
 import { createGafferMcpServer, handleStatelessHttpRequest } from '../server.js'
 
 function rpc(method: string, params: Record<string, unknown> = {}): Request {
@@ -25,6 +27,18 @@ describe('createGafferMcpServer over stateless HTTP', () => {
   it('lists the three code-mode tools for a user key', async () => {
     const result = await call(unusedRunner, 'tools/list')
     expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['execute_code', 'search_tools', 'list_projects'])
+  })
+
+  it('names every codemode function within the 2048 characters Claude Code keeps of a tool description', async () => {
+    const result = await call(unusedRunner, 'tools/list')
+    const description: string = result.tools.find((t: { name: string }) => t.name === 'execute_code').description
+    const registry = new FunctionRegistry()
+    registerAllTools(registry)
+
+    const kept = description.slice(0, 2048)
+    for (const { name } of registry.getAll()) {
+      expect(kept, `${name} is past the cut`).toContain(name)
+    }
   })
 
   it('omits list_projects for a project token', async () => {

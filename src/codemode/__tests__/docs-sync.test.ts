@@ -49,6 +49,27 @@ describe('rEADME stays in sync with the codemode registry', () => {
   })
 })
 
+describe('get_test_run_details documents the failure label', () => {
+  const declaration = (() => {
+    const registry = new FunctionRegistry()
+    registerAllTools(registry)
+    return registry.generateDeclaration('get_test_run_details')!
+  })()
+
+  it.each(['failureLabel', 'failingSince', 'recentlyFlaky', 'verdictsReady'])('the codemode declaration and README name %s', (field) => {
+    expect(declaration).toContain(field)
+    expect(readme).toContain(`\`${field}\``)
+  })
+
+  it('the codemode declaration says a null label can mean no default-branch run', () => {
+    expect(declaration).toContain('no default-branch run to compare with')
+  })
+
+  it('the codemode declaration accepts flaky as a status filter', () => {
+    expect(declaration).toMatch(/status\?: [^;]*'flaky'/)
+  })
+})
+
 describe('version stays consistent across the package', () => {
   it('src/codemode/server.ts reports the package.json version', () => {
     const { version } = JSON.parse(read('package.json')) as { version: string }

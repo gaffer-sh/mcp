@@ -23,6 +23,15 @@ describe('validateCode', () => {
   ])('blocks %s', (pattern, code) => {
     expect(validateCode(code)).toBe(pattern)
   })
+
+  it.each([
+    ['a property that contains a blocked word', 'return s.processingStatus !== \'completed\''],
+    ['a function name that ends in Function', 'return codemode.getFunction({})'],
+    ['an identifier that starts with import', 'const imported = 1; return imported'],
+    ['an identifier that ends in Buffer', 'const inputBuffer = []; return inputBuffer'],
+  ])('allows %s', (_, code) => {
+    expect(validateCode(code)).toBeNull()
+  })
 })
 
 describe('executeCode', () => {

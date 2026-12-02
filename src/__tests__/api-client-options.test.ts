@@ -41,3 +41,38 @@ describe('gafferApiClient transport options', () => {
     expect(client.isUserToken()).toBe(true)
   })
 })
+
+describe('gafferApiClient getFlakyTests', () => {
+  // GAF-601: threshold 0 was dropped as falsy, so the server applied its 10% default
+  // and a test failing 4 of ~97 runs never showed up.
+  it('sends threshold 0 instead of falling back to the server default', async () => {
+    const hostFetch = vi.fn(async () => Response.json({ flakyTests: [], summary: { threshold: 0, totalFlaky: 0, period: 30 } }))
+    const client = new GafferApiClient({ apiKey: 'gaf_test', baseUrl: 'https://app.gaffer.sh', fetch: hostFetch })
+
+    await client.getFlakyTests({ projectId: 'p1', threshold: 0 })
+
+    expect(new URL(hostFetch.mock.calls[0]![0] as string).searchParams.get('threshold')).toBe('0')
+  })
+})
+
+describe('gafferApiClient request timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('times out a response whose body stalls after the headers', async () => {
+    vi.useFakeTimers()
+    // Headers arrive, the body never does. Like real fetch, aborting the signal errors the body.
+    const stalledFetch = vi.fn(async (_url: string, init: RequestInit) => new Response(new ReadableStream({
+      start(controller) {
+        init.signal!.addEventListener('abort', () => controller.error(init.signal!.reason))
+      },
+    }), { status: 200 }))
+
+    const client = new GafferApiClient({ apiKey: 'gaf_test', baseUrl: 'https://app.gaffer.sh', fetch: stalledFetch as typeof fetch })
+    const outcome = client.listProjects({}).catch((error: Error) => error)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+
+    expect(await outcome).toMatchObject({ message: 'Request timed out after 30000ms' })
+  })
+})

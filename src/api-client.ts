@@ -17,6 +17,7 @@ import type {
   ReportResponse,
   SearchFailuresResponse,
   SlowestTestsResponse,
+  TestCaseStatus,
   TestHistoryResponse,
   TestRunDetailsResponse,
   TestRunsResponse,
@@ -232,7 +233,8 @@ export class GafferApiClient {
           throw new Error(errorMessage)
         }
 
-        return response.json() as Promise<T>
+        // await here, so the timeout still covers the body read before finally clears it
+        return await response.json() as T
       }
       catch (error) {
         clearTimeout(timeoutId)
@@ -373,7 +375,8 @@ export class GafferApiClient {
   } = {}): Promise<FlakyTestsResponse> {
     const projectId = await this.resolveProjectId(options.projectId)
     return this.request<FlakyTestsResponse>(`/user/projects/${projectId}/flaky-tests`, {
-      ...(options.threshold && { threshold: options.threshold }),
+      // 0 is a real threshold ("list anything that ever failed"), so test for undefined.
+      ...(options.threshold !== undefined && { threshold: options.threshold }),
       ...(options.limit && { limit: options.limit }),
       ...(options.days && { days: options.days }),
     })
@@ -442,7 +445,7 @@ export class GafferApiClient {
   async getTestRunDetails(options: {
     projectId?: string
     testRunId: string
-    status?: 'passed' | 'failed' | 'skipped'
+    status?: TestCaseStatus
     limit?: number
     offset?: number
   }): Promise<TestRunDetailsResponse> {

@@ -136,5 +136,8 @@ Returns:
 - Error messages for failed runs
 - Summary statistics (pass rate, total runs)
 
+Limits: returns the most recent 100 runs at most (limit caps at 100, and lower plans may cap it at 50), newest first, with no date filter, so older runs are not reachable.
+passRate is passedRuns / totalRuns as a percentage: skipped and pending runs count as not passing, so totalRuns can exceed passedRuns + failedRuns.
+
 Use this to investigate flaky tests or understand test stability.`,
 }

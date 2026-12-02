@@ -1,6 +1,8 @@
 import type { GafferApiClient } from '../api-client.js'
-import type { TestAttachment } from '../types.js'
+import type { TestCaseDetail, TestCaseStatus } from '../types.js'
 import { z } from 'zod'
+
+const TEST_STATUSES = ['passed', 'failed', 'skipped', 'flaky', 'timedOut'] as const satisfies readonly TestCaseStatus[]
 
 /**
  * Input schema for get_test_run_details tool
@@ -14,9 +16,9 @@ export const getTestRunDetailsInputSchema = {
     .optional()
     .describe('Project ID. Required for user API keys (gaf_). Not needed for project tokens — omit and it resolves automatically.'),
   status: z
-    .enum(['passed', 'failed', 'skipped'])
+    .enum(TEST_STATUSES)
     .optional()
-    .describe('Filter tests by status. Returns only tests matching this status.'),
+    .describe('Filter tests by status. Returns only tests matching this status. "flaky" selects tests that failed then passed on retry, "timedOut" those that hit the test timeout.'),
   limit: z
     .number()
     .int()
@@ -51,7 +53,7 @@ export const getTestRunDetailsOutputSchema = {
   tests: z.array(z.object({
     name: z.string(),
     fullName: z.string(),
-    status: z.enum(['passed', 'failed', 'skipped']),
+    status: z.enum(TEST_STATUSES),
     durationMs: z.number().nullable(),
     filePath: z.string().nullable(),
     error: z.string().nullable(),
@@ -67,7 +69,12 @@ export const getTestRunDetailsOutputSchema = {
       contentType: z.string(),
       file: z.string().nullable(),
     })).optional(),
+    testKey: z.string().optional(),
+    failureLabel: z.enum(['new', 'failing_on_main', 'flaky']).nullable().optional(),
+    failingSince: z.object({ commitSha: z.string(), reportId: z.string() }).optional(),
+    recentlyFlaky: z.boolean().optional(),
   })),
+  verdictsReady: z.boolean().optional(),
   pagination: z.object({
     total: z.number(),
     limit: z.number(),
@@ -79,7 +86,7 @@ export const getTestRunDetailsOutputSchema = {
 export interface GetTestRunDetailsInput {
   testRunId: string
   projectId?: string
-  status?: 'passed' | 'failed' | 'skipped'
+  status?: TestCaseStatus
   limit?: number
   offset?: number
 }
@@ -97,22 +104,8 @@ export interface GetTestRunDetailsOutput {
     total: number
     flaky?: number
   }
-  tests: Array<{
-    name: string
-    fullName: string
-    status: 'passed' | 'failed' | 'skipped'
-    durationMs: number | null
-    filePath: string | null
-    error: string | null
-    errorStack: string | null
-    suite?: string | null
-    line?: number | null
-    retryAttempt?: number | null
-    startedAt?: string
-    stoppedAt?: string
-    workerIndex?: number
-    attachments?: TestAttachment[]
-  }>
+  tests: TestCaseDetail[]
+  verdictsReady?: boolean
   pagination: {
     total: number
     limit: number
@@ -144,6 +137,7 @@ export async function executeGetTestRunDetails(
     createdAt: response.createdAt,
     summary: response.summary,
     tests: response.tests,
+    ...(response.verdictsReady !== undefined && { verdictsReady: response.verdictsReady }),
     pagination: response.pagination,
   }
 }
@@ -159,7 +153,7 @@ export const getTestRunDetailsMetadata = {
 Parameters:
 - testRunId (required): The test run ID to get details for
 - projectId (optional): Project ID — required for user API keys, auto-resolved for project tokens
-- status (optional): Filter by test status: "passed", "failed", or "skipped"
+- status (optional): Filter by test status: "passed", "failed", "skipped", "flaky" or "timedOut"
 - limit (optional): Max tests to return (default: 100, max: 500)
 - offset (optional): Pagination offset (default: 0)
 
@@ -173,7 +167,7 @@ Returns:
 - tests: Array of individual test results with:
   - name: Short test name
   - fullName: Full test name including describe blocks
-  - status: Test status (passed, failed, skipped)
+  - status: Test status (passed, failed, skipped, flaky, timedOut)
   - durationMs: Test duration in milliseconds (null if not recorded)
   - filePath: Test file path (null if not recorded)
   - error: Error message for failed tests (null otherwise)
@@ -187,6 +181,14 @@ Returns:
     - name: Attachment name as the reporter wrote it (e.g. "trace", "screenshot", "video")
     - contentType: MIME type
     - file: Filename within this run's upload (a path, not a URL), or null when the file was not uploaded
+  - testKey: Stable identity of the test across runs (omitted for runs uploaded before test keys)
+  - failureLabel: On failed, timedOut and flaky tests only, against the default branch (null while not yet labelled, or when verdictsReady is true and the project has no default-branch run to compare with):
+    - "new": the test is not already failing on the default branch, so this change likely caused the failure; start here.
+    - "failing_on_main": the test already fails on the default branch, so this change did not cause it.
+    - "flaky": the test failed and passed on this same commit, so the failure is not a reliable signal.
+  - failingSince: For "failing_on_main" only, when known: the default-branch run where it started failing (commitSha, reportId)
+  - recentlyFlaky: The test was flaky in some run on any branch in the last 14 days (present once labelled)
+- verdictsReady: false means some failures on this page are not labelled yet (labels land a few seconds after upload); call again in a few seconds.
 - pagination: Pagination info (total, limit, offset, hasMore)
 
 Use cases:
@@ -194,6 +196,7 @@ Use cases:
 - "Get the test results from commit abc123"
 - "List tests that took the longest in this run"
 - "Find tests with errors in the auth module"
+- "Which of these failures did my change cause?" (failureLabel "new")
 
 Note: For aggregate analytics like flaky test detection or duration trends,
 use get_test_history, get_flaky_tests, or get_slowest_tests instead.`,

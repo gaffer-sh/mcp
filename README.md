@@ -199,7 +199,7 @@ return { health };
 |------|------|-------------|
 | `get_project_health` | health | Health score, pass rate, flaky count, trend |
 | `get_test_history` | testing | Pass/fail history for a specific test |
-| `get_flaky_tests` | testing | Tests with high flip rates (pass↔fail) |
+| `get_flaky_tests` | testing | Tests that fail some runs and pass others |
 | `list_test_runs` | testing | Recent test runs, filterable by commit/branch/status |
 | `get_test_run_details` | testing | Parsed individual results for one run |
 | `get_failure_clusters` | testing | Failed tests grouped by root cause |
@@ -250,8 +250,8 @@ Get the pass/fail history for a specific test.
 
 Get the list of flaky tests in a project.
 
-- **Input:** `projectId` (required for `gaf_` keys), `threshold` (optional, default: 0.1), `days` (optional, default: 30, max: 365), `limit` (optional, default: 50, max: 100)
-- **Returns:** List of flaky tests with `name`, `fullName` (tells apart entries that share a name, one per Playwright project), flip rates, transition counts, run counts, `flakinessScore` and `lastSeen`
+- **Input:** `projectId` (required for `gaf_` keys), `threshold` (optional, default: the organization's flaky threshold setting, 10% unless changed), `days` (optional, default: 30, max: 365), `limit` (optional, default: 50, max: 100)
+- **Returns:** List of flaky tests with `name`, `fullName` (tells apart entries that share a name, one per Playwright project), `failureRate`, `failureCount` (`flipRate` and `flipCount` are deprecated aliases of these: failure counts, not flips), run counts, `flakinessScore` and `lastSeen`
 - **Example:** "Which tests are flaky in my project?"
 
 ### `list_test_runs`
@@ -266,9 +266,14 @@ List recent test runs with optional filtering.
 
 Get parsed test results for a specific test run.
 
-- **Input:** `testRunId` (required), `projectId` (required for `gaf_` keys), `status` (optional filter), `limit` (optional, default: 100, max: 500), `offset` (optional, default: 0)
-- **Returns:** Individual test results with name, status, duration, file path, `suite`, `line`, `retryAttempt`, error, full `errorStack` and `attachments` (`name`, `contentType`, and `file`: a filename within the run's upload, or `null` if it was not uploaded); a `summary` with passed/failed/skipped/flaky/total counts
-- **Example:** "Show me all failed tests from this test run"
+- **Input:** `testRunId` (required), `projectId` (required for `gaf_` keys), `status` (optional filter: `passed`, `failed`, `skipped`, `flaky` or `timedOut`), `limit` (optional, default: 100, max: 500), `offset` (optional, default: 0)
+- **Returns:** Individual test results with name, status, duration, file path, `suite`, `line`, `retryAttempt`, error, full `errorStack` and `attachments` (`name`, `contentType`, and `file`: a filename within the run's upload, or `null` if it was not uploaded); a `summary` with passed/failed/skipped/flaky/total counts. Each failed, timed-out or flaky test also carries `failureLabel`, against the default branch:
+  - `new`: not already failing on the default branch, so this change likely caused it.
+  - `failing_on_main`: already failing on the default branch, with `failingSince` (`commitSha`, `reportId`) when known.
+  - `flaky`: failed and passed on this same commit.
+
+  `recentlyFlaky` says the test was flaky on any branch in the last 14 days. `failureLabel` is `null` until the label is written, a few seconds after upload; when `verdictsReady` is `false`, call again in a few seconds. It also stays `null` when the project has no default-branch run to compare with; `verdictsReady` is then `true`.
+- **Example:** "Show me all failed tests from this test run", "Which of these failures did my change cause?"
 
 ### `get_test_run_logs`
 

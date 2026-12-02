@@ -1,7 +1,7 @@
 import type { GafferApiClient } from '../../api-client.js'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { executeGetTestHistory, getTestHistoryOutputSchema } from '../get-test-history.js'
+import { executeGetTestHistory, getTestHistoryMetadata, getTestHistoryOutputSchema } from '../get-test-history.js'
 
 function entry(status: 'passed' | 'failed', message: string | null) {
   return {
@@ -37,5 +37,12 @@ describe('get_test_history', () => {
     await executeGetTestHistory(client, { projectId: 'p1', fullName: 'Login > signs in [webkit]' })
 
     expect(getTestHistory).toHaveBeenCalledWith(expect.objectContaining({ fullName: 'Login > signs in [webkit]' }))
+  })
+
+  it('tells callers about the 100-run cap, the missing date filter and how skips count', () => {
+    const description = getTestHistoryMetadata.description
+    expect(description).toMatch(/most recent 100 runs/)
+    expect(description).toMatch(/no date filter/)
+    expect(description).toMatch(/skipped and pending runs count as not passing/)
   })
 })

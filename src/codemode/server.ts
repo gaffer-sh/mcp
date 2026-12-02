@@ -93,11 +93,13 @@ return { health };
 - All functions are async — use \`await\``
 }
 
-function executeCodeDescription(declarations: string): string {
+function executeCodeDescription(names: string[], declarations: string): string {
   return `Execute JavaScript code that calls Gaffer API functions via the \`codemode\` namespace.
 
 Write async JavaScript — all functions are available as \`codemode.<function_name>(input)\`.
 Use \`return\` to send results back. Use \`console.log()\` for debug output.
+
+Functions: ${names.join(', ')}. Some clients cut long tool descriptions, so if the declarations below are missing, call \`search_tools\` for any function's signature.
 
 ## Available Functions
 
@@ -134,7 +136,7 @@ return { summary, lowCoverageFiles: lowFiles };
 ## Constraints
 
 - Max 20 API calls per execution
-- 30s timeout
+- 30s timeout. On the local npm server it cannot stop a loop that never awaits, such as \`while (true) {}\`, which freezes the server until it is restarted.
 - No access to Node.js globals (process, require, etc.)`
 }
 
@@ -170,7 +172,7 @@ function registerExecuteCode(
     'execute_code',
     {
       title: 'Execute Code',
-      description: executeCodeDescription(registry.generateAllDeclarations()),
+      description: executeCodeDescription(registry.getAll().map(e => e.name), registry.generateAllDeclarations()),
       inputSchema: {
         code: z.string().describe('JavaScript code to execute. Use `codemode.<function>()` to call API functions. Use `return` for results.'),
       },
@@ -254,7 +256,7 @@ export function createGafferMcpServer(client: GafferApiClient, runCode: CodeRunn
   registerAllTools(registry)
 
   const server = new McpServer(
-    { name: 'gaffer', version: '0.11.0' },
+    { name: 'gaffer', version: '0.12.0' },
     { instructions: serverInstructions(client) },
   )
 

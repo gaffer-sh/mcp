@@ -81,7 +81,11 @@ export interface FlakyTest {
   name: string
   /** Suite path and title, plus ` [project]` for multi-project Playwright. Older APIs omit it. */
   fullName?: string
+  failureRate: number
+  failureCount: number
+  /** @deprecated Alias of failureRate: a failure rate, not a flip rate. */
   flipRate: number
+  /** @deprecated Alias of failureCount: a failure count, not status flips. */
   flipCount: number
   totalRuns: number
   lastSeen: string
@@ -95,6 +99,7 @@ export interface FlakyTestsResponse {
     totalFlaky: number
     period: number
   }
+  meta?: { appliedDays: number, requestedDays: number, clampedByPlan: true }
 }
 
 export interface TestRunEntry {
@@ -170,10 +175,16 @@ export interface GafferConfig {
   baseUrl: string
 }
 
+/** Every status a parsed test can have; also the details `status` filter values. */
+export type TestCaseStatus = 'passed' | 'failed' | 'skipped' | 'flaky' | 'timedOut'
+
+/** `new`: not failing on main. `failing_on_main`: failing there. `flaky`: failed and passed. */
+export type FailureLabel = 'new' | 'failing_on_main' | 'flaky'
+
 export interface TestCaseDetail {
   name: string
   fullName: string
-  status: 'passed' | 'failed' | 'skipped'
+  status: TestCaseStatus
   durationMs: number | null
   filePath: string | null
   error: string | null
@@ -188,6 +199,14 @@ export interface TestCaseDetail {
   workerIndex?: number
   /** Playwright JSON only; omitted when the test attached nothing. */
   attachments?: TestAttachment[]
+  /** Stable test identity; omitted for runs uploaded before test keys. */
+  testKey?: string
+  /** On failed, timedOut and flaky tests only; null until labelled. Older APIs omit it. */
+  failureLabel?: FailureLabel | null
+  /** Only on `failing_on_main` with a known commit: the main run where it started failing. */
+  failingSince?: { commitSha: string, reportId: string }
+  /** Flaky in any run on any branch in the last 14 days; present once labelled. */
+  recentlyFlaky?: boolean
 }
 
 /** `file` is a filename within the run's upload, or null when it was not uploaded. */
@@ -212,6 +231,8 @@ export interface TestRunDetailsResponse {
     flaky?: number
   }
   tests: TestCaseDetail[]
+  /** True when every failed or flaky test on this page has its label. Older APIs omit it. */
+  verdictsReady?: boolean
   pagination: Pagination
 }
 
@@ -374,7 +395,7 @@ export interface UploadSessionEntry {
   tags: Record<string, string> | null
   commitSha: string | null
   branch: string | null
-  processingStatus: 'pending' | 'processing' | 'completed' | 'error'
+  processingStatus: 'receiving' | 'pending' | 'processing' | 'completed' | 'error' | 'timed_out'
   pendingFileCount: number
   failedFileCount: number
   createdAt: string

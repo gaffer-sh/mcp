@@ -36,6 +36,16 @@ const BLOCKED_PATTERNS = [
   'Reflect',
 ]
 
+/**
+ * Each pattern as a regex that matches it as a whole token, so `processingStatus`
+ * and `getFunction(` pass while `process.env` and `Function(` are still caught.
+ * A word boundary is added only on an edge that is a word character.
+ */
+const BLOCKED_REGEXES = BLOCKED_PATTERNS.map(pattern => ({
+  pattern,
+  regex: new RegExp(`${/^\w/.test(pattern) ? '\\b' : ''}${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${/\w$/.test(pattern) ? '\\b' : ''}`),
+}))
+
 /** Maximum API calls per execution */
 export const MAX_API_CALLS = 20
 
@@ -47,12 +57,7 @@ export const EXECUTION_TIMEOUT_MS = 30_000
  * Returns the first blocked pattern found, or null if safe.
  */
 export function validateCode(code: string): string | null {
-  for (const pattern of BLOCKED_PATTERNS) {
-    if (code.includes(pattern)) {
-      return pattern
-    }
-  }
-  return null
+  return BLOCKED_REGEXES.find(({ regex }) => regex.test(code))?.pattern ?? null
 }
 
 interface SafeConsole {
@@ -108,6 +113,10 @@ export function wrapNamespaceWithCallLimit(
 /**
  * Build and run the user code as an async function, racing it against the
  * execution timeout.
+ *
+ * shortcut: the timeout is a timer, so synchronous code that never awaits (a
+ * `while (true) {}`) blocks it and freezes the server; a worker with a hard kill
+ * would fix that, upgrade if real callers hit it.
  */
 async function runCodeWithTimeout(
   code: string,
@@ -143,7 +152,7 @@ async function runCodeWithTimeout(
  * - Not a true sandbox (no vm2/isolated-vm) — same pattern as Cloudflare code mode
  * - Blocked patterns prevent obvious escape hatches
  * - API call counting prevents resource exhaustion
- * - Timeout prevents infinite loops
+ * - Timeout stops slow async code, not a synchronous infinite loop (see runCodeWithTimeout)
  * - The real security boundary is the API itself, scoped to the caller's own
  *   token. The namespace includes writes as well as reads — see the note on
  *   BLOCKED_PATTERNS for what that does and does not widen.

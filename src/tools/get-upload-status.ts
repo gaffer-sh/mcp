@@ -120,15 +120,19 @@ Behavior:
 - Otherwise: returns a list of recent upload sessions (filtered by commitSha/branch if provided)
 
 Processing statuses:
+- "receiving" — upload started, files still arriving
 - "pending" — upload received, processing not started
 - "processing" — files are being parsed
 - "completed" — all files processed successfully, results are ready
 - "error" — some files failed to process
+- "timed_out" — the upload never finished arriving and was abandoned
+
+Terminal states: "completed", "error" and "timed_out". Stop polling on any of them.
 
 Workflow:
 1. After pushing code, call with commitSha to find the upload session
 2. Check processingStatus — if "completed", results are ready
-3. If "processing" or "pending", wait and check again
+3. If "receiving", "pending" or "processing", wait and check again; on "error" or "timed_out", stop
 4. Once completed, use the linked testRunIds with get_test_run_details
 
 Returns (list mode):

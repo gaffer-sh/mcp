@@ -14,9 +14,10 @@ const failedTest = {
   errorStack,
 }
 
-function clientReturning(summary: object, test: object) {
+function clientReturning(summary: object, test: object, extra: object = {}) {
   return {
     getTestRunDetails: vi.fn().mockResolvedValue({
+      ...extra,
       testRunId: 'rpt-1',
       commitSha: null,
       branch: null,
@@ -38,8 +39,53 @@ describe('get_test_run_details', () => {
     const result = await executeGetTestRunDetails(client, { testRunId: 'rpt-1' })
 
     expect(result.tests[0]!.errorStack).toBe(errorStack)
-    // An API deployment without suite/line/retryAttempt/flaky must still validate.
+    // An API deployment without suite/line/retryAttempt/flaky or the failure label fields must still validate.
+    expect(result.tests[0]).not.toHaveProperty('failureLabel')
+    expect(result).not.toHaveProperty('verdictsReady')
     expect(outputSchema.safeParse(result).success).toBe(true)
+  })
+
+  it('passes failureLabel, failingSince, recentlyFlaky and verdictsReady through', async () => {
+    const label = {
+      testKey: 'b'.repeat(32),
+      failureLabel: 'failing_on_main',
+      failingSince: { commitSha: 'def', reportId: 'rpt-0' },
+      recentlyFlaky: false,
+    }
+    const client = clientReturning({ passed: 0, failed: 1, skipped: 0, total: 1 }, { ...failedTest, ...label }, { verdictsReady: true })
+
+    const result = await executeGetTestRunDetails(client, { testRunId: 'rpt-1' })
+
+    expect(result.tests[0]).toMatchObject(label)
+    expect(result.verdictsReady).toBe(true)
+    expect(outputSchema.parse(result).tests[0]).toMatchObject(label)
+  })
+
+  it('validates a flaky test whose label is not written yet', async () => {
+    const client = clientReturning(
+      { passed: 0, failed: 0, skipped: 0, flaky: 1, total: 1 },
+      { ...failedTest, status: 'flaky', failureLabel: null },
+      { verdictsReady: false },
+    )
+
+    const result = await executeGetTestRunDetails(client, { testRunId: 'rpt-1', status: 'flaky' })
+
+    expect(client.getTestRunDetails).toHaveBeenCalledWith(expect.objectContaining({ status: 'flaky' }))
+    expect(result.verdictsReady).toBe(false)
+    expect(outputSchema.parse(result).tests[0]!.failureLabel).toBeNull()
+  })
+
+  it('passes a null label through on a ready run whose project has no default-branch run (GAF-803)', async () => {
+    const client = clientReturning(
+      { passed: 0, failed: 1, skipped: 0, total: 1 },
+      { ...failedTest, failureLabel: null, recentlyFlaky: false },
+      { verdictsReady: true },
+    )
+
+    const result = await executeGetTestRunDetails(client, { testRunId: 'rpt-1' })
+
+    expect(result.verdictsReady).toBe(true)
+    expect(outputSchema.parse(result).tests[0]!.failureLabel).toBeNull()
   })
 
   it('passes suite, line, retryAttempt and summary.flaky through', async () => {
