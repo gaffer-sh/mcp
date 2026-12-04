@@ -16,23 +16,13 @@ This MCP server connects AI coding assistants like Claude Code and Cursor to you
 ## Prerequisites
 
 1. A [Gaffer](https://gaffer.sh) account with test results uploaded
-2. For Claude Code, claude.ai and Claude Desktop on the hosted endpoint, nothing else: you sign in. For Cursor, CI and the npm package, an API Key from Account Settings > API Keys (app.gaffer.sh/account/api-keys)
+2. For Claude Code, claude.ai and Claude Desktop, nothing else: you sign in. For Cursor and CI, an API Key from Account Settings > API Keys (app.gaffer.sh/account/api-keys)
+
+> **The local npm package is deprecated.** Connect to the hosted endpoint, `https://app.gaffer.sh/mcp`. It takes the same API keys, needs no install, and runs `execute_code` in an isolated sandbox. Existing `npx -y @gaffer-sh/mcp` setups keep working for now.
 
 ## Setup
 
-There are two ways to connect. Use the hosted endpoint unless your client only supports local stdio servers.
-
-Most people need no npm package: Claude Code, claude.ai and Claude Desktop connect to the hosted endpoint and sign in.
-
-| | Hosted endpoint | npm package |
-|---|---|---|
-| Install | Nothing | `npx` runs `@gaffer-sh/mcp` on your machine |
-| Credential | OAuth sign-in, or `Authorization: Bearer <key>` header | `GAFFER_API_KEY` environment variable |
-| `execute_code` runs | In an isolated sandbox with no network access | In a local Node process |
-| Functions | 18 with a key, same as npm. A signed-in connection has 17: it is read-only, so `upload_test_results` is listed but refused | All 18 |
-| Clients | Those that support remote HTTP servers | Any client that can start a stdio server |
-
-### Option 1: Hosted endpoint
+### Hosted endpoint
 
 The endpoint is `https://app.gaffer.sh/mcp` (Streamable HTTP, `POST` only). Each credential is limited to 1,000 requests per hour. Requests without a valid credential get a `401`, and requests over the limit get a `429` with a `Retry-After` header.
 
@@ -104,75 +94,9 @@ Cursor: add to `.cursor/mcp.json` in your project, or `~/.cursor/mcp.json` for e
 }
 ```
 
-### Option 2: npm package
+### Local npm package (deprecated)
 
-The package runs locally over stdio and reads your key from `GAFFER_API_KEY`.
-
-#### Claude Code (CLI)
-
-```bash
-claude mcp add gaffer -e GAFFER_API_KEY=gaf_YOUR_KEY -- npx -y @gaffer-sh/mcp
-```
-
-#### Claude Code (Manual)
-
-Add to your Claude Code settings (`~/.claude.json` or project `.claude/settings.json`):
-
-```json
-{
-  "mcpServers": {
-    "gaffer": {
-      "command": "npx",
-      "args": ["-y", "@gaffer-sh/mcp"],
-      "env": {
-        "GAFFER_API_KEY": "gaf_YOUR_KEY"
-      }
-    }
-  }
-}
-```
-
-#### Cursor
-
-Add to `.cursor/mcp.json` in your project:
-
-```json
-{
-  "mcpServers": {
-    "gaffer": {
-      "command": "npx",
-      "args": ["-y", "@gaffer-sh/mcp"],
-      "env": {
-        "GAFFER_API_KEY": "gaf_YOUR_KEY"
-      }
-    }
-  }
-}
-```
-
-#### Claude Desktop
-
-Open **Settings > Developer > Edit Config**, or edit the file directly:
-
-- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
-- Linux: `~/.config/Claude/claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "gaffer": {
-      "command": "npx",
-      "args": ["-y", "@gaffer-sh/mcp"],
-      "env": {
-        "GAFFER_API_KEY": "gaf_YOUR_KEY"
-      }
-    }
-  }
-}
-```
-
-Quit and restart Claude Desktop after saving. Node.js must be installed.
+`@gaffer-sh/mcp` still runs locally over stdio with `npx -y @gaffer-sh/mcp` and a `GAFFER_API_KEY` environment variable, so existing setups keep working. It gets no new setup instructions. To move, swap the `command`, `args` and `env` block for the hosted `url` and `Authorization` header shown above.
 
 ## How this server works
 
@@ -515,6 +439,8 @@ User API Keys (`gaf_` prefix) cover every project your account can reach. They c
 Project Tokens (`gfr_` prefix) are designed for uploading test results and only provide access to a single project. When you use one, omit `projectId`: it resolves automatically. `list_projects` and `get_report` are not available with one. A user API Key or sign-in is preferred for the MCP server because both enable `list_projects`.
 
 ## Environment Variables
+
+These apply to the deprecated local package only. The hosted endpoint takes its credential from sign-in or the `Authorization` header.
 
 | Variable | Required | Description |
 |----------|----------|-------------|

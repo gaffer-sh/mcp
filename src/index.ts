@@ -8,25 +8,13 @@ import { createGafferMcpServer, executeCode } from './codemode/index.js'
  * `codemode/server.ts`, shared with HTTP hosts.
  */
 async function main() {
-  // Validate API key is present
+  // stderr only: stdout is the JSON-RPC channel.
+  console.error('@gaffer-sh/mcp is deprecated. Use the hosted endpoint https://app.gaffer.sh/mcp instead: https://gaffer.sh/docs/mcp/')
+
   const apiKey = process.env.GAFFER_API_KEY
   if (!apiKey) {
     console.error('Error: GAFFER_API_KEY environment variable is required')
-    console.error('')
-    console.error('Get your API Key from: https://app.gaffer.sh/account/api-keys')
-    console.error('')
-    console.error('Then configure Claude Code or Cursor with:')
-    console.error(JSON.stringify({
-      mcpServers: {
-        gaffer: {
-          command: 'npx',
-          args: ['-y', '@gaffer-sh/mcp'],
-          env: {
-            GAFFER_API_KEY: 'gaf_your-api-key-here',
-          },
-        },
-      },
-    }, null, 2))
+    console.error('Connect to https://app.gaffer.sh/mcp instead. Setup: https://gaffer.sh/docs/mcp/')
     process.exit(1)
   }
 

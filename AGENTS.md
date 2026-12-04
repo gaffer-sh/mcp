@@ -1,6 +1,6 @@
 # AGENTS.md
 
-MCP server for Gaffer. TypeScript, built with tsdown, published to npm as `@gaffer-sh/mcp`.
+MCP server for Gaffer. TypeScript, built with tsdown, published to npm as `@gaffer-sh/mcp`. The local stdio package is deprecated in favor of the hosted endpoint `https://app.gaffer.sh/mcp`; the `codemode` export still backs that endpoint.
 
 ## Architecture
 

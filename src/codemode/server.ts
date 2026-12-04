@@ -256,7 +256,7 @@ export function createGafferMcpServer(client: GafferApiClient, runCode: CodeRunn
   registerAllTools(registry)
 
   const server = new McpServer(
-    { name: 'gaffer', version: '0.12.0' },
+    { name: 'gaffer', version: '0.12.1' },
     { instructions: serverInstructions(client) },
   )
 
